@@ -844,12 +844,7 @@ static inline constexpr GpioPinFunction GetPeriNumber(PwmOutput pwm) noexcept
 
 #endif
 
-#if STM32BTC
-typedef uint32_t AdcInput;
-typedef AdcInput AnalogChannelNumber;
-constexpr AnalogChannelNumber NO_ADC = (AnalogChannelNumber)0xffffffff;
-#else
-#if STM32
+#if !STM32BTC && STM32
 
 enum class TimerOutput : uint16_t
 {
@@ -936,9 +931,34 @@ void EnableSpiClock(unsigned int spiInstanceNumber) noexcept;
 
 #endif
 
+#if SAME70 || SAME5x || STM32BTC || STM32		// the SAMC21 does not have an backup registers
+
+/**
+ * @brief Class to describe the reason we are resetting the MCU, which can be saved to make it available when we startup again.
+ * This value is stored in a register whose value survives a software reset.
+ */
+enum class ResettingReason : uint32_t
+{
+	powerup = 0,									// this is the state of the backup register after power up
+	user = 0x2d743f29,								// the reset was requested e.g. because M999 was used
+	updateBootloader = 0x47e05b71,					// bootloader update has been requested
+	fault = 0xa632f904								// an exception has occurred and stores reset data
+};
+
+ResettingReason GetSoftwareResettingReason() noexcept;
+void SetSoftwareResettingReason(ResettingReason reason) noexcept;
+
+#endif
+
+#if STM32BTC
+typedef uint32_t AdcInput;
+typedef AdcInput AnalogChannelNumber;
+constexpr AnalogChannelNumber NO_ADC = (AnalogChannelNumber)0xffffffff;
+#else
+
 /**
  * @brief ADC input identifiers, encoding both the ADC device and the ADC input number within the device.
- * On the SAMC21 we only support the first ADC and the SDADC. On the SAME5x, SAM4S and SAmE70 we support both ADCs.
+ * On the SAMC21 we only support the first ADC and the SDADC. On the SAME5x, SAM4S and SAME70 we support both ADCs.
  * SAM4S only has one ADC.
  */
 enum class AdcInput : uint8_t
@@ -1018,7 +1038,17 @@ constexpr AdcInput NO_ADC = AdcInput::none;		///< for backwards compatibility
  * @param ain The AdcInput value
  * @return The ADC number. If the input value was AdcInput::none then an out-of-range ADC number is returned.
  */
-static inline constexpr unsigned int GetDeviceNumber(AdcInput ain) noexcept { return (uint8_t)ain >> 4; }
+static inline constexpr unsigned int GetDeviceNumber(AdcInput ain) noexcept
+{
+#if STM32
+	const unsigned int devnum = (uint8_t)ain >> 5;
+	return (devnum >= 3 && devnum < 7)
+			? 0										// This input is on both ADCs. Currently we always choose ADC1 (device number 0)
+			: devnum;
+#else
+	return (uint8_t)ain >> 4;
+#endif
+}
 
 #endif
 
@@ -1032,6 +1062,8 @@ static inline constexpr unsigned int GetInputNumber(AdcInput ain) noexcept
 {
 #if RPXXXX
 	return (uint8_t)ain;
+#elif STM32
+	return (uint8_t)ain & 0x1F;
 #else
 	return (uint8_t)ain & 0x0F;
 #endif

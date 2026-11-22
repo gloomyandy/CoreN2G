@@ -870,22 +870,29 @@ void CoreInit() noexcept
 				| RCC_AHB2ENR_GPIOJEN
 #endif
 		;
-	(void)RCC->AHB2ENR;
 #endif
 
-#if SAME5x || SAMC21 || SAME70 || RPXXXX
+#if SAME5x || SAMC21 || SAME70 || RPXXXX || (!STM32BTC && STM32)
 	DmacManager::Init();
 #endif
-#if SAME5x || SAMC21
+#if SAME5x || SAMC21 || (!STM32BTC && STM32)
 	InitialiseExints();
 #endif
-#if !RPXXXX && !STM32BTC
+#if SAME5x || SAMC21 || SAME70 || (!STM32BTC && STM32)
 	Serial::Init();
 #endif
 #if SAME5x || SAME70 || STM32BTC || STM32
 	RandomInit();
 #endif
 
+	// Enable any clocks that we need in order to access the backup registers
+#if STM32BTC || STM32
+	__HAL_RCC_RTC_CLK_ENABLE();
+#elif SAME70
+	pmc_enable_periph_clk(ID_RTC);
+#elif SAME5x
+	MCLK->APBAMASK.reg |= MCLK_APBAMASK_RTC;
+#endif
 }
 
 void WatchdogInit() noexcept
@@ -976,6 +983,64 @@ void ResetProcessor() noexcept
 #endif
 	for (;;) { }
 }
+
+#if SAME70 || SAME5x || STM32BTC || STM32		// the SAMC21 does not have an backup registers
+
+# if STM32H5 || STM32H7
+
+// The RTC and TAMP registers are unclocked and the backup domain is write protected after every system reset.
+// We do this on each access instead of in CoreInit because the bootloader update flag is read before CoreInit runs
+static void EnableBackupRegisterAccess() noexcept
+{
+	__HAL_RCC_RTC_CLK_ENABLE();
+#if STM32BTC
+#if STM32H7
+    __HAL_RCC_BKPRAM_CLK_ENABLE();
+    HAL_PWR_EnableBkUpAccess();
+#endif
+#else
+	__HAL_RCC_RTC_CLK_ENABLE();
+	PWR->DBPCR |= PWR_DBPCR_DBP;
+	(void)PWR->DBPCR;							// let the write take effect before we access a backup register
+#endif
+}
+
+# endif
+
+ResettingReason GetSoftwareResettingReason() noexcept
+{
+# if STM32H5
+	EnableBackupRegisterAccess();
+	return (ResettingReason)TAMP->BKP0R;
+# elif STM32H7
+	return (ResettingReason)RTC->BKP0R;
+# elif SAME70
+	return (ResettingReason)GPBR->SYS_GPBR[0];
+# elif SAME5x
+	return (ResettingReason)RTC->MODE0.BKUP[0].reg;
+# else
+#  error Unsupported MCU
+# endif
+}
+
+void SetSoftwareResettingReason(ResettingReason reason) noexcept
+{
+# if STM32H5
+	EnableBackupRegisterAccess();
+	TAMP->BKP0R = (uint32_t)reason;
+# elif STM32H7
+	EnableBackupRegisterAccess();
+	RTC->BKP0R = (uint32_t)reason;
+# elif SAME70
+	GPBR->SYS_GPBR[0] = (uint32_t)reason;
+# elif SAME5x
+	RTC->MODE0.BKUP[0].reg = (uint32_t)reason;
+# else
+#  error Unsupported MCU
+# endif
+}
+
+#endif
 
 #if !STM32BTC
 #if SAME5x || SAMC21

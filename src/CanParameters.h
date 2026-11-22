@@ -14,6 +14,7 @@
 struct CanParameters
 {
 	unsigned int instanceNumber;
+#if !STM32BTC
 	Pin txPin;
 	Pin rxPin;
 #if SAME70									// on the SAME70 we sometimes use different functions on the Tx and Rx pins
@@ -21,6 +22,7 @@ struct CanParameters
 	GpioPinFunction rxPinFunction;
 #else
 	GpioPinFunction pinsFunction;
+#endif
 #endif
 };
 
