@@ -51,6 +51,8 @@ void CanDevice::CanStats::Clear() noexcept
 	{
 		return nullptr;
 	}
+	dev.runState = RunState::uninitialised;
+
 	//debugPrintf("Init Can device %d port %d\n", p_whichCan, p_whichPort);
 	// Set up device number, peripheral number, hardware address etc.
 	dev.whichCan = p_whichCan;
@@ -105,6 +107,7 @@ void CanDevice::CanStats::Clear() noexcept
 	if (status != HAL_OK)
 	{
 		debugPrintf("FDCAN init failed %x\n", status);
+		dev.runState = RunState::unavailable;
 		return nullptr;
 	}
 	// Use our bit timing
@@ -170,6 +173,7 @@ void CanDevice::CanStats::Clear() noexcept
 	HAL_NVIC_EnableIRQ(IRQnsByPort[p_whichPort][0]);
 	HAL_NVIC_EnableIRQ(IRQnsByPort[p_whichPort][1]);
 #endif
+	dev.runState = RunState::disabled;
 	return &dev;
 }
 
@@ -212,21 +216,29 @@ void CanDevice::DeInit() noexcept
 // Enable this device
 void CanDevice::Enable() noexcept
 {
-	if (hw.Instance != nullptr)
+	if (runState == RunState::disabled)
 	{
-		HAL_StatusTypeDef status = HAL_FDCAN_Start(&hw);
-		if (status != HAL_OK)
-			debugPrintf("Failed to enable can device %x\n", status);
+		if (hw.Instance != nullptr)
+		{
+			HAL_StatusTypeDef status = HAL_FDCAN_Start(&hw);
+			if (status != HAL_OK)
+				debugPrintf("Failed to enable can device %x\n", status);
+			runState = RunState::enabled;
+		}
+		else
+			debugPrintf("hw is null\n");
 	}
-	else
-		debugPrintf("hw is null\n");
 }
 
 // Disable this device
 void CanDevice::Disable() noexcept
 {
-	if (hw.Instance != nullptr)
-		HAL_FDCAN_Stop(&hw);
+	if (runState == RunState::enabled)
+	{
+		runState = RunState::disabled;
+		if (hw.Instance != nullptr)
+			HAL_FDCAN_Stop(&hw);
+	}
 }
 
 // Drain the Tx event fifo. Can use this instead of supplying a Tx event callback in Init() if we don't expect many events.
@@ -760,15 +772,23 @@ void CanDevice::GetLocalCanTiming(CanTiming &timing) const noexcept
 	timing.nTseg1 = nTseg1 * nBrp - 1;
 	timing.nJumpWidth = nJw * nBrp;
 
-	const uint32_t localDbtp = hw.Instance->DBTP;
-	const uint32_t dTseg1 = ((localDbtp & CAN_(DBTP_DTSEG1_Msk)) >> CAN_(DBTP_DTSEG1_Pos)) + 1;
-	const uint32_t dTseg2 = ((localDbtp & CAN_(DBTP_DTSEG2_Msk)) >> CAN_(DBTP_DTSEG2_Pos)) + 1;
-	const uint32_t dJw = ((localDbtp & CAN_(DBTP_DSJW_Msk)) >> CAN_(DBTP_DSJW_Pos)) + 1;
-	const uint32_t dBrp = ((localDbtp & CAN_(DBTP_DBRP_Msk)) >> CAN_(DBTP_DBRP_Pos)) + 1;
-	const uint32_t dPeriod = (dTseg1 + dTseg2 + 1) * dBrp;
-	timing.dataRateMultiplier = timing.period/dPeriod - 1;
-	timing.dTseg1 = dTseg1 * dBrp - 1;
-	timing.dJumpWidth = dJw * dBrp;
+	if (usingBrs)
+	{
+		const uint32_t localDbtp = hw.Instance->DBTP;
+		const uint32_t dTseg1 = ((localDbtp & CAN_(DBTP_DTSEG1_Msk)) >> CAN_(DBTP_DTSEG1_Pos)) + 1;
+		const uint32_t dTseg2 = ((localDbtp & CAN_(DBTP_DTSEG2_Msk)) >> CAN_(DBTP_DTSEG2_Pos)) + 1;
+		const uint32_t dJw = ((localDbtp & CAN_(DBTP_DSJW_Msk)) >> CAN_(DBTP_DSJW_Pos)) + 1;
+		const uint32_t dBrp = ((localDbtp & CAN_(DBTP_DBRP_Msk)) >> CAN_(DBTP_DBRP_Pos)) + 1;
+		const uint32_t dPeriod = (dTseg1 + dTseg2 + 1) * dBrp;
+		timing.dataRateMultiplier = timing.period/dPeriod - 1;
+		timing.dTseg1 = dTseg1 * dBrp - 1;
+		timing.dJumpWidth = dJw * dBrp;
+	}
+	else
+	{
+		timing.dataRateMultiplier = 0;
+	}
+
 	timing.spare1 = 0x0F;
 	timing.spare2 = 0xFF;
 }
@@ -776,7 +796,8 @@ void CanDevice::GetLocalCanTiming(CanTiming &timing) const noexcept
 // Calculate and store the nbtp and dbtp values needed to achieve the requested timing, and write them to the hardware
 void CanDevice::ChangeLocalCanTiming(const CanTiming &timing) noexcept
 {
-	Disable();
+	const bool enabled = runState == RunState::enabled;
+	if (enabled) { Disable(); }
 	UpdateLocalCanTiming(timing);						// set up nbtp and dbtp variables
 	hw.Instance->NBTP = nbtp;
 	hw.Instance->DBTP = dbtp;
@@ -786,7 +807,7 @@ void CanDevice::ChangeLocalCanTiming(const CanTiming &timing) noexcept
 #else
 	hw.Instance->TDCR = 0;														// use just the measured transceiver delay
 #endif
-	Enable();
+	if (enabled) { Enable(); }
 }
 
 // Calculate and store the nbtp and dbtp values needed to achieve the requested timing, but don't write them to the hardware

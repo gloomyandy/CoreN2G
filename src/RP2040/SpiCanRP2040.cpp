@@ -303,7 +303,7 @@ void CanDevice::Enable() noexcept
 	if (runState == RunState::disabled)
 	{
 		ChangeMode(CAN_NORMAL_MODE);
-	    // Tell Core 1 it can now use SPI
+		// Tell Core 1 it can now use SPI
 		runState = RunState::enabled;
 	}
 }
@@ -596,14 +596,22 @@ void CanDevice::GetLocalCanTiming(CanTiming &timing) const noexcept
 	timing.period = (nTseg1 + nTseg2 + 1) * nBrp;
 	timing.nTseg1 = nTseg1 * nBrp - 1;
 	timing.nJumpWidth = nJw * nBrp;
-	const uint32_t dTseg1 = dbtp.bF.TSEG1 + 1;
-	const uint32_t dTseg2 = dbtp.bF.TSEG2 + 1;
-	const uint32_t dJw = dbtp.bF.SJW + 1;
-	const uint32_t dBrp = dbtp.bF.BRP + 1;
-	const uint32_t dPeriod = (dTseg1 + dTseg2 + 1) * dBrp;
-	timing.dataRateMultiplier = timing.period/dPeriod - 1;
-	timing.dTseg1 = dTseg1 * dBrp - 1;
-	timing.dJumpWidth = dJw * dBrp;
+	if (usingBrs)
+	{
+		const uint32_t dTseg1 = dbtp.bF.TSEG1 + 1;
+		const uint32_t dTseg2 = dbtp.bF.TSEG2 + 1;
+		const uint32_t dJw = dbtp.bF.SJW + 1;
+		const uint32_t dBrp = dbtp.bF.BRP + 1;
+		const uint32_t dPeriod = (dTseg1 + dTseg2 + 1) * dBrp;
+		timing.dataRateMultiplier = timing.period/dPeriod - 1;
+		timing.dTseg1 = dTseg1 * dBrp - 1;
+		timing.dJumpWidth = dJw * dBrp;
+	}
+	else
+	{
+		timing.dataRateMultiplier = 0;
+	}
+
 	timing.spare1 = 0x0F;
 	timing.spare2 = 0xFF;
 
@@ -611,8 +619,10 @@ void CanDevice::GetLocalCanTiming(CanTiming &timing) const noexcept
 
 void CanDevice::ChangeLocalCanTiming(const CanTiming &timing) noexcept
 {
+	const bool enabled = runState == RunState::enabled;
+	if (enabled) { Disable(); }
+
 	UpdateLocalCanTiming(timing);					// set up nbtp and dbtp variables
-	Disable();
 	DRV_CANFDSPI_WriteWord(0, cREGADDR_CiNBTCFG, nbtp.word);
 	DRV_CANFDSPI_WriteWord(0, cREGADDR_CiDBTCFG, dbtp.word);
 	REG_CiTDC tdc;
@@ -630,7 +640,7 @@ void CanDevice::ChangeLocalCanTiming(const CanTiming &timing) noexcept
 	{
 		debugPrintf("SPI CAN Failed to set tdc config\n");
 	}
-	Enable();
+	if (enabled) { Enable(); }
 }
 
 void CanDevice::UpdateLocalCanTiming(const CanTiming &timing) noexcept

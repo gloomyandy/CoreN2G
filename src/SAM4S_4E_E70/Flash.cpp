@@ -215,7 +215,7 @@ static void translate_address(Efc **_ecv_null pp_efc, uint32_t ul_addr, uint16_t
 	us_offset = (ul_addr - IFLASH0_ADDR) % IFLASH0_PAGE_SIZE;
 #else
 	Assert(ul_addr >= IFLASH_ADDR);
-	Assert(ul_addr <= (IFLASH_ADDR + IFLASH_SIZE));
+	Assert(ul_addr <= (IFLASH_ADDR + Flash::GetFlashSize()));
 
 	p_efc = EFC;
 	us_page = (ul_addr - IFLASH_ADDR) / IFLASH_PAGE_SIZE;
@@ -401,6 +401,16 @@ uint32_t Flash::GetLockRegionSize() noexcept
 	return IFLASH_LOCK_REGION_SIZE;
 }
 
+// Get the size of the flash memory. The same SAME70 binary runs on chips with 1 MiB and with 2 MiB of flash, so ask the chip
+uint32_t Flash::GetFlashSize() noexcept
+{
+#if SAME70
+	return ((CHIPID->CHIPID_CIDR & CHIPID_CIDR_NVPSIZ_Msk) == CHIPID_CIDR_NVPSIZ_2048K) ? 0x00200000 : IFLASH_SIZE;
+#else
+	return IFLASH_SIZE;
+#endif
+}
+
 /**
  * \brief Lock all the regions in the given address range. The actual lock
  * range is reported through two output parameters.
@@ -541,7 +551,10 @@ bool Flash::WriteUserSignature(const uint32_t *_ecv_array p_buffer) noexcept
 	/* Write page buffer.
 	* Writing 8-bit and 16-bit data is not allowed and may lead to unpredictable data corruption.
 	*/
+	// Interrupts must stay off across the page latch fill and the command, see Flash::Write
+	AtomicCriticalSectionLocker lock;
 	memcpyu32((uint32_t *_ecv_array)IFLASH_ADDR, p_buffer, IFLASH_PAGE_SIZE / sizeof(uint32_t));
+	__DSB();
 
 	/* Send the write signature command */
 	return (lastFlashError = efc_perform_command(EFC, EFC_FCMD_WUS, 0)) == (uint32_t)EFC_RC_OK;

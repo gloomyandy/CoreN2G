@@ -258,6 +258,13 @@ public:
 	static constexpr size_t Can0DataSize = 64;
 
 private:
+	enum class RunState : uint8_t
+	{
+		uninitialised,
+		unavailable,
+		disabled,
+		enabled
+	};
 	static CanDevice devices[NumCanDevices];
 
 	CanDevice() noexcept { }
@@ -306,6 +313,7 @@ private:
 
 	bool useFDMode;
 	bool usingBrs;
+	volatile RunState runState;
 
 #if STM32H7
 	friend void HAL_FDCAN_TxEventFifoCallback(FDCAN_HandleTypeDef *hfdcan, uint32_t TxEventFifoITs);
