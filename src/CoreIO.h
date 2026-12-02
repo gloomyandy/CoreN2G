@@ -283,15 +283,16 @@ void ConfigureGclk(unsigned int index, GclkSource source, uint16_t divisor, bool
 
 #endif
 
+using aliasing_u32 = uint32_t __attribute__((__may_alias__));
 // Optimised version of memcpy for use when the source and destination are known to be 32-bit aligned and a whole number of 32-bit words is to be copied
-void memcpyu32(uint32_t *_ecv_array dst, const uint32_t *_ecv_array src, size_t numWords) noexcept;
+void memcpyu32(aliasing_u32 *_ecv_array dst, const aliasing_u32 *_ecv_array src, size_t numWords) noexcept;
 
 // memcpy for int32_t arrays
 inline void memcpyi32(int32_t *_ecv_array dst, const int32_t *_ecv_array src, size_t numWords) noexcept
 {
 	static_assert(sizeof(int32_t) == sizeof(uint32_t));
 	static_assert(alignof(int32_t) == alignof(uint32_t));
-	memcpyu32(reinterpret_cast<uint32_t *_ecv_array>(dst), reinterpret_cast<const uint32_t *_ecv_array>(src), numWords);
+	memcpyu32(reinterpret_cast<aliasing_u32 *_ecv_array>(dst), reinterpret_cast<const aliasing_u32 *_ecv_array>(src), numWords);
 }
 
 // memcpy for float arrays
@@ -299,7 +300,7 @@ inline void memcpyf(float *_ecv_array dst, const float *_ecv_array src, size_t n
 {
 	static_assert(sizeof(float) == sizeof(uint32_t));
 	static_assert(alignof(float) == alignof(uint32_t));
-	memcpyu32(reinterpret_cast<uint32_t *_ecv_array>(dst), reinterpret_cast<const uint32_t *_ecv_array>(src), numFloats);
+	memcpyu32(reinterpret_cast<aliasing_u32 *_ecv_array>(dst), reinterpret_cast<const aliasing_u32 *_ecv_array>(src), numFloats);
 }
 
 // Optimised version of memmove for use when the source and destination are known to be 32-bit aligned and a whole number of 32-bit words is to be copied
@@ -310,7 +311,7 @@ inline void memmovei32(int32_t *_ecv_array dst, const int32_t *_ecv_array src, s
 {
 	static_assert(sizeof(int32_t) == sizeof(uint32_t));
 	static_assert(alignof(int32_t) == alignof(uint32_t));
-	memmoveu32(reinterpret_cast<uint32_t *_ecv_array>(dst), reinterpret_cast<const uint32_t *_ecv_array>(src), numWords);
+	memmoveu32(reinterpret_cast<aliasing_u32 *_ecv_array>(dst), reinterpret_cast<const aliasing_u32 *_ecv_array>(src), numWords);
 }
 
 // memmove for float arrays
@@ -318,7 +319,7 @@ inline void memmovef(float *_ecv_array dst, const float *_ecv_array src, size_t 
 {
 	static_assert(sizeof(float) == sizeof(uint32_t));
 	static_assert(alignof(float) == alignof(uint32_t));
-	memmoveu32(reinterpret_cast<uint32_t *_ecv_array>(dst), reinterpret_cast<const uint32_t *_ecv_array>(src), numFloats);
+	memmoveu32(reinterpret_cast<aliasing_u32 *_ecv_array>(dst), reinterpret_cast<const aliasing_u32 *_ecv_array>(src), numFloats);
 }
 
 // Optimised version of memcmp for use when the source and destination are known to be 32-bit aligned and a whole number of 32-bit words is to be compared
