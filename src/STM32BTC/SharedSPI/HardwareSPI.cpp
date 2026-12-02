@@ -356,11 +356,6 @@ HAL_StatusTypeDef HardwareSPI::startTransferDMA(SPI_HandleTypeDef *hspi, const u
   // Reset the Tx/Rx DMA bits
   CLEAR_BIT(hspi->Instance->CFG1, SPI_CFG1_TXDMAEN | SPI_CFG1_RXDMAEN);
 
-  // Set the SPI Tx/Rx DMA Half transfer complete callback
-  hspi->hdmarx->XferHalfCpltCallback = NULL;
-  hspi->hdmarx->XferCpltCallback     = SPI_DMATransmitReceiveCplt;
-  hspi->hdmarx->XferErrorCallback = NULL;
-  hspi->hdmarx->XferAbortCallback = NULL;
   // It seems that when using DMA in slave mode the SPI unit can sometimes have an extra byte left in the RX register.
   // If we enable DMA with this still in place it triggers a premature completion of the read.
   if ((hspi->Init.Mode & SPI_MODE_MASTER) != SPI_MODE_MASTER)
@@ -375,12 +370,6 @@ HAL_StatusTypeDef HardwareSPI::startTransferDMA(SPI_HandleTypeDef *hspi, const u
   // Enable Rx DMA Request
   SET_BIT(hspi->Instance->CFG1, SPI_CFG1_RXDMAEN);
 
-  // Set the SPI Tx DMA transfer complete callback as NULL because the communication closing
-  // is performed in DMA reception complete callback
-  hspi->hdmatx->XferHalfCpltCallback = NULL;
-  hspi->hdmatx->XferCpltCallback     = NULL;
-  hspi->hdmatx->XferErrorCallback    = NULL;
-  hspi->hdmatx->XferAbortCallback    = NULL;
   // Enable the Tx DMA Stream/Channel
   DMA_Start_IT(hspi->hdmatx, (uint32_t)hspi->pTxBuffPtr, (uint32_t)&hspi->Instance->TXDR, hspi->TxXferCount, DMA_NORMAL, DMA_MEMORY_TO_PERIPH, (pTxData ? DMA_MINC_ENABLE : 0));
 
@@ -640,6 +629,7 @@ void HardwareSPI::initDma(NvicPriority priority) noexcept
     NVIC_SetPriority(rxIrq, priority);
     NVIC_EnableIRQ(rxIrq);      
     __HAL_LINKDMA(&(spi.handle), hdmarx, dmaRx);
+    dmaRx.XferCpltCallback     = SPI_DMATransmitReceiveCplt;
     HAL_DMA_Init(&dmaTx); 
     NVIC_SetPriority(txIrq, priority);
     NVIC_EnableIRQ(txIrq);      
