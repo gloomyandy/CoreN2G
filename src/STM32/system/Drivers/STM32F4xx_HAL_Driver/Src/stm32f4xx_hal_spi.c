@@ -1689,6 +1689,8 @@ HAL_StatusTypeDef HAL_SPI_Transmit_DMA(SPI_HandleTypeDef *hspi, uint8_t *pData, 
   assert_param(IS_SPI_DMA_HANDLE(hspi->hdmatx));
 #if HAL_RRF
   assert_param(hspi->Init.DataSize == SPI_DATASIZE_8BIT);
+  // Make sure we are operating in 8 bit mode
+  CLEAR_BIT(hspi->Instance->CR1, SPI_CR1_DFF);
 #endif
 
   /* Check Direction parameter */
@@ -1797,6 +1799,8 @@ HAL_StatusTypeDef HAL_SPI_Receive_DMA(SPI_HandleTypeDef *hspi, uint8_t *pData, u
   assert_param(IS_SPI_DMA_HANDLE(hspi->hdmarx));
 #if HAL_RRF
   assert_param(hspi->Init.DataSize == SPI_DATASIZE_8BIT);
+  // Make sure we are operating in 8 bit mode
+  CLEAR_BIT(hspi->Instance->CR1, SPI_CR1_DFF);
 #endif
 
   if ((hspi->Init.Direction == SPI_DIRECTION_2LINES) && (hspi->Init.Mode == SPI_MODE_MASTER))
@@ -1926,6 +1930,8 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive_DMA(SPI_HandleTypeDef *hspi, uint8_t *
   assert_param(IS_SPI_DIRECTION_2LINES(hspi->Init.Direction));
 #if HAL_RRF
   assert_param(hspi->Init.DataSize == SPI_DATASIZE_8BIT);
+  // Make sure we are operating in 8 bit mode
+  CLEAR_BIT(hspi->Instance->CR1, SPI_CR1_DFF);
 #endif
 
   /* Process locked */
